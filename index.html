@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GIF Master Admin</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            width: 100%;
+            max-width: 500px;
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        .header h1 { font-size: 28px; margin-bottom: 5px; }
+        .header p { opacity: 0.9; font-size: 14px; }
+        .content { padding: 30px; }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; color: #333; font-weight: 600; }
+        input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e1e1e1;
+            border-radius: 6px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+        input:focus { outline: none; border-color: #667eea; }
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 14px 30px;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+            transition: transform 0.2s;
+        }
+        button:hover { transform: translateY(-2px); }
+        button:active { transform: translateY(0); }
+        .message {
+            margin-top: 15px;
+            padding: 10px;
+            border-radius: 6px;
+            text-align: center;
+            display: none;
+        }
+        .success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .login-form, .settings-form { display: none; }
+        .active { display: block; }
+        .logout-btn { background: #dc3545; margin-top: 15px; }
+        .logout-btn:hover { background: #c82333; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Admin Panel</h1>
+            <p>Manage Google OAuth Settings</p>
+        </div>
+        
+        <div class="content">
+            <!-- Login Form -->
+            <div id="loginForm" class="login-form active">
+                <div class="form-group">
+                    <label for="adminEmail">Email</label>
+                    <input type="email" id="adminEmail" placeholder="admin@example.com" required>
+                </div>
+                <div class="form-group">
+                    <label for="adminPassword">Password</label>
+                    <input type="password" id="adminPassword" placeholder="••••••••" required>
+                </div>
+                <button onclick="adminLogin()">Login as Admin</button>
+                <div id="loginMessage" class="message"></div>
+            </div>
+
+            <!-- Settings Form -->
+            <div id="settingsForm" class="settings-form">
+                <div class="form-group">
+                    <label for="clientId">Google Client ID</label>
+                    <input type="text" id="clientId" placeholder="Enter Google OAuth Client ID" required>
+                </div>
+                <div class="form-group">
+                    <label for="clientSecret">Google Client Secret</label>
+                    <input type="text" id="clientSecret" placeholder="Enter Google OAuth Client Secret" required>
+                </div>
+                <button onclick="saveSettings()">Save Settings</button>
+                <button onclick="logout()" class="logout-btn">Logout</button>
+                <div id="settingsMessage" class="message"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK (Compat Version used for CDN support) -->
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-analytics-compat.js"></script>
+
+    <script>
+        // Your specific Firebase configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyDGRNrV_Jk7IMNVgkamzctHrrdI5HQwSBY",
+            authDomain: "fghhv-17f06.firebaseapp.com",
+            projectId: "fghhv-17f06",
+            storageBucket: "fghhv-17f06.firebasestorage.app",
+            messagingSenderId: "1095397834374",
+            appId: "1:1095397834374:web:c5696b73f020a68e661b07",
+            measurementId: "G-8YGZT1V6QS"
+        };
+
+        // Initialize Firebase
+        const app = firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+        const analytics = firebase.analytics();
+
+        // Check if user is already logged in
+        auth.onAuthStateChanged((user) => {
+            if (user) {
+                // User is logged in, show settings form
+                document.getElementById('loginForm').classList.remove('active');
+                document.getElementById('settingsForm').classList.add('active');
+                loadSettings();
+            } else {
+                // User is not logged in, show login form
+                document.getElementById('loginForm').classList.add('active');
+                document.getElementById('settingsForm').classList.remove('active');
+            }
+        });
+
+        // Admin login function
+        async function adminLogin() {
+            const email = document.getElementById('adminEmail').value;
+            const password = document.getElementById('adminPassword').value;
+            const messageDiv = document.getElementById('loginMessage');
+
+            try {
+                await auth.signInWithEmailAndPassword(email, password);
+                messageDiv.textContent = "Login successful!";
+                messageDiv.className = "message success";
+                messageDiv.style.display = 'block';
+            } catch (error) {
+                messageDiv.textContent = error.message;
+                messageDiv.className = "message error";
+                messageDiv.style.display = 'block';
+            }
+        }
+
+        // Load settings from Firestore
+        async function loadSettings() {
+            try {
+                const doc = await db.collection('adminSettings').doc('oauthSettings').get();
+                if (doc.exists) {
+                    const data = doc.data();
+                    document.getElementById('clientId').value = data.clientId || '';
+                    document.getElementById('clientSecret').value = data.clientSecret || '';
+                }
+            } catch (error) {
+                console.error("Error loading settings:", error);
+            }
+        }
+
+        // Save settings to Firestore
+        async function saveSettings() {
+            const clientId = document.getElementById('clientId').value;
+            const clientSecret = document.getElementById('clientSecret').value;
+            const messageDiv = document.getElementById('settingsMessage');
+
+            if (!clientId || !clientSecret) {
+                messageDiv.textContent = "Both fields are required!";
+                messageDiv.className = "message error";
+                messageDiv.style.display = 'block';
+                return;
+            }
+
+            try {
+                await db.collection('adminSettings').doc('oauthSettings').set({
+                    clientId: clientId,
+                    clientSecret: clientSecret,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+
+                messageDiv.textContent = "Settings saved successfully!";
+                messageDiv.className = "message success";
+                messageDiv.style.display = 'block';
+
+                setTimeout(() => {
+                    messageDiv.style.display = 'none';
+                }, 3000);
+            } catch (error) {
+                messageDiv.textContent = "Error saving settings: " + error.message;
+                messageDiv.className = "message error";
+                messageDiv.style.display = 'block';
+            }
+        }
+
+        function logout() {
+            auth.signOut();
+        }
+    </script>
+</body>
+</html>
